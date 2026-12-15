@@ -4,7 +4,7 @@ Full write-up: https://claude.ai/artifact/XkXbK9UrNit29Fabbq2o5U
 
 | Phase | Goal | Exit criteria |
 |---|---|---|
-| 0. Setup | Repo, toolkit pin, build-from-ISO script, pinned `default.xbe` hash | Clean build of the runtime, XBE report (sections, kernel imports, XDK libraries) |
+| 0. Setup | Repo, toolkit pin, build script (ISO or extracted `game_files/`) | Clean build of the runtime, XBE report (sections, kernel imports, XDK libraries) |
 | 1. Lift and boot | Pipeline output links; indirect calls resolved; file paths mapped | Title screen and main menu with sound |
 | 2. Renderer correctness | D3D8 to D3D11 path correct for menus, CAS, entrances, matches, FMVs | Full exhibition match and entrance with no visual errors at 640x480 |
 | 3. Display and input | Internal res up to 4K, windowed/borderless, VSync, FPS counter, settings + overlay, 4 pads, keyboard P1 | 4-player match at 4K, stable 60 fps |

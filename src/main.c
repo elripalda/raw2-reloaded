@@ -38,6 +38,7 @@
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
 #include "render/game_glue.h"
+#include "disc_record.h"
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -380,6 +381,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */
     printf("Initializing kernel bridge...\n");
+    if (disc_record_install(g_game_dir))
+        printf("Disc security record loaded from SS.bin\n");
     xbox_kernel_bridge_init();
 
     /* Step 6: Initialize stack */

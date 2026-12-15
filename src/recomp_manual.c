@@ -22,6 +22,8 @@
 #include <stdint.h>
 #include <stddef.h>   /* ptrdiff_t */
 
+#include "disc_record.h"
+
 /* ── ICALL trace ring buffer ───────────────────────────────── */
 
 /*
@@ -95,8 +97,7 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
      * if (xbox_va == 0x000ABCDE) return fixed_sub_000ABCDE;
      */
 
-    (void)xbox_va;
-    return (recomp_func_t)0;
+    return disc_record_lookup(xbox_va);
 }
 
 /* ── ICALL failure logging ─────────────────────────────────── */

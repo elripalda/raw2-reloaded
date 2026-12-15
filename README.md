@@ -2,18 +2,11 @@
 
 An unofficial native Windows port of **WWE RAW 2** (original Xbox, 2003), made by statically recompiling the game's executable to C with [xboxrecomp](https://github.com/sp00nznet/xboxrecomp). No emulator runs at play time.
 
-**This repository contains no game code or data.** You build it from your own legally dumped retail disc. Never commit the disc image, extracted files, `default.xbe`, or anything in `src/recomp/gen/`.
+**This repository contains no game code or data.** You must provide your own copy of *WWE RAW 2* (Xbox) to supply the required game assets and `default.xbe`. Never commit disc images, extracted files, `default.xbe`, or generated C source files in `src/recomp/gen/`.
 
 ## Planned features
 
-- Direct3D 11 rendering up to 4K
-- 16:9 widescreen matches and entrances
-- Windowed and borderless fullscreen
-- Custom resolution, VSync and FPS counter
-- Separate sharpening for wrestlers, arenas and HUD
-- Smooth, Sharp and Nearest scaling
-- Up to 4 Xbox-style controllers, keyboard for Player 1
-- In-game texture dumping and HD PNG/DDS replacement
+- TBD
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
 
@@ -23,8 +16,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
 - Visual Studio 2022 with the C/C++ desktop workload
 - Python 3.10+ (`pip install capstone`)
 - CMake 3.20+
-- [xdvdfs](https://github.com/antangelo/xdvdfs) on PATH
-- Your own WWE RAW 2 disc image
+- [xdvdfs](https://github.com/antangelo/xdvdfs) on PATH (or pre-extracted `game_files/`)
+- *WWE RAW 2* (Xbox) game files or XISO image
 
 ## Build
 
@@ -33,12 +26,6 @@ git clone --recurse-submodules <this repo>
 cd raw2-reloaded
 pwsh scripts/Build-From-Iso.ps1 -IsoPath "D:\path\to\your\WWE RAW 2.iso"
 ```
-
-The script unpacks your disc to `game_files/`, checks the `default.xbe` hash, runs the recompiler pipeline into `src/recomp/gen/`, and builds with CMake.
-
-## Status
-
-Phase 0 (setup). Supported build: North American retail, `default.xbe` SHA-256 `c0c2dafef57b43e5e832cf6279a482b59aa6fe1fb76199d10d5ccb3188a197f9`. The game files unpack to about 1.6 GB (219 files).
 
 ## License
 

@@ -6,14 +6,7 @@ An unofficial native Windows port of **WWE RAW 2** (original Xbox, 2003), made b
 
 ## Planned features
 
-- Direct3D 11 rendering up to 4K
-- 16:9 widescreen matches and entrances
-- Windowed and borderless fullscreen
-- Custom resolution, VSync and FPS counter
-- Separate sharpening for wrestlers, arenas and HUD
-- Smooth, Sharp and Nearest scaling
-- Up to 4 Xbox-style controllers, keyboard for Player 1
-- In-game texture dumping and HD PNG/DDS replacement
+- TBD
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
 

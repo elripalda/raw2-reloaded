@@ -21,13 +21,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Pinned in Phase 0 once the first retail dump is verified. Empty means "not pinned yet".
-$ExpectedXbeSha256 = ""
+# Supported build: North American retail default.xbe (title ID 0x5451000D).
+$ExpectedXbeSha256 = "c0c2dafef57b43e5e832cf6279a482b59aa6fe1fb76199d10d5ccb3188a197f9"  # WWE RAW 2, USA retail v1, 2003-08-06
 
 $Root      = Resolve-Path (Join-Path $PSScriptRoot "..")
 $Toolkit   = Join-Path $Root "external\xboxrecomp"
 $GameFiles = Join-Path $Root "game_files"
 $Xbe       = Join-Path $GameFiles "default.xbe"
+$Unpacked  = Join-Path $GameFiles ".unpacked"   # written only after a full, successful unpack
 $GenDir    = Join-Path $Root "src\recomp\gen"
 $Python    = if (Get-Command py -ErrorAction SilentlyContinue) { "py", "-3" } else { "python" }
 
@@ -44,8 +45,8 @@ if (-not (Test-Path (Join-Path $Toolkit "tools"))) {
     git -C $Root submodule update --init --recursive
 }
 
-# 1. Unpack
-if (-not (Test-Path $Xbe)) {
+# 1. Unpack (a lone default.xbe is not enough: the game data must be there too)
+if (-not (Test-Path $Unpacked)) {
     if (-not (Test-Path $IsoPath)) { throw "ISO not found: $IsoPath" }
     if (-not (Get-Command xdvdfs -ErrorAction SilentlyContinue)) {
         throw "xdvdfs not found on PATH. Install it from https://github.com/antangelo/xdvdfs"
@@ -53,6 +54,8 @@ if (-not (Test-Path $Xbe)) {
     Write-Host "Unpacking $IsoPath -> $GameFiles"
     xdvdfs unpack $IsoPath $GameFiles
     if ($LASTEXITCODE -ne 0) { throw "xdvdfs failed" }
+    if (-not (Test-Path $Xbe)) { throw "default.xbe not found after unpacking" }
+    Set-Content -Path $Unpacked -Value (Get-Date -Format o)
 }
 
 # 2. Hash check

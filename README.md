@@ -31,7 +31,7 @@ The script unpacks your disc to `game_files/`, checks the `default.xbe` hash, ru
 
 ## Status
 
-Phase 0 (setup). The supported `default.xbe` hash is not pinned yet.
+Phase 0 (setup). Supported build: North American retail, `default.xbe` SHA-256 `c0c2dafef57b43e5e832cf6279a482b59aa6fe1fb76199d10d5ccb3188a197f9`. The game files unpack to about 1.6 GB (219 files).
 
 ## License
 

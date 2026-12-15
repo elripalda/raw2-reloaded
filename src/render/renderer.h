@@ -32,6 +32,9 @@ typedef struct {
     uint64_t (*hash_texture)(const Nv2aTexture *tex);
     /* The player closed the window. */
     void     (*on_close)(void);
+    /* Every window message while the settings menu is closed, for the keyboard.
+     * WM_KILLFOCUS also when the menu opens. May be NULL. */
+    void     (*on_message)(unsigned msg, uintptr_t wparam, intptr_t lparam);
     const char *settings_path;   /* INI; created on first change */
     const char *replace_dir;     /* HD textures: <id>.png or <id>.dds */
     const char *dump_dir;        /* dumped textures: <id>.png */

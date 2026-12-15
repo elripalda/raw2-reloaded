@@ -53,6 +53,7 @@ set(GAME_SOURCES
     src/main.c
     src/recomp_manual.c
     src/render/game_glue.c
+    src/disc_record.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -80,6 +81,18 @@ add_executable(raw2_render_test tests/render/render_test.cpp)
 target_link_libraries(raw2_render_test PRIVATE raw2_render)
 enable_testing()
 add_test(NAME renderer COMMAND raw2_render_test --check ${CMAKE_BINARY_DIR})
+add_executable(raw2_disc_test tests/disc/disc_record_test.c src/disc_record.c)
+target_include_directories(raw2_disc_test PRIVATE ${XBOXRECOMP_DIR}/src/kernel)
+target_link_libraries(raw2_disc_test PRIVATE xboxrecomp)
+add_test(NAME disc_record COMMAND raw2_disc_test ${CMAKE_BINARY_DIR})
+
+# Controllers and keyboard, and their test program
+add_subdirectory(src/input)
+target_link_libraries(${PROJECT_NAME} PRIVATE raw2_input)
+add_executable(raw2_input_test tests/input/input_test.c)
+target_include_directories(raw2_input_test PRIVATE ${XBOXRECOMP_DIR}/src/usb)
+target_link_libraries(raw2_input_test PRIVATE raw2_input xboxrecomp gdi32)
+add_test(NAME input COMMAND raw2_input_test --check ${CMAKE_BINARY_DIR})
 
 # Include paths for generated recomp headers
 target_include_directories(${PROJECT_NAME} PRIVATE

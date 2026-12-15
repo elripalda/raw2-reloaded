@@ -1,5 +1,6 @@
 #include "game_glue.h"
 #include "renderer.h"
+#include "input/raw2_input.h"
 
 #include <windows.h>
 #include <stdio.h>
@@ -32,7 +33,7 @@ static uint64_t hash_texture(const Nv2aTexture *t)
     return h;
 }
 
-static void on_close(void) { ExitProcess(0); }
+static void on_close(void) { raw2_input_stop_rumble(); ExitProcess(0); }
 
 int raw2_render_install(const char *game_dir)
 {
@@ -50,6 +51,7 @@ int raw2_render_install(const char *game_dir)
     cfg.decode_texture = nv2a_backend_decode_texture;
     cfg.hash_texture = hash_texture;
     cfg.on_close = on_close;
+    cfg.on_message = raw2_input_window_message;
     cfg.settings_path = ini;
     cfg.replace_dir = hd;
     cfg.dump_dir = dump;

@@ -455,6 +455,13 @@ static void run_checks(const std::string &dir)
     RenderSettings c;
     c.load(ini.c_str());
     check(c.internal_scale == 6 && c.filter == ScaleFilter::Smooth && c.width == 320 && c.vsync, "bad settings are clamped or ignored");
+    if (!fopen_s(&f, ini.c_str(), "wb") && f) { fputs("[keyboard]\r\na=Space\r\n[display]\r\nwidth=700\r\n[controls]\r\nrumble=30\r\n", f); fclose(f); }
+    c.save(ini.c_str());
+    c.save(ini.c_str());
+    char kept[32] = {};
+    GetPrivateProfileStringA("keyboard", "a", "", kept, sizeof kept, ini.c_str());
+    check(!strcmp(kept, "Space") && GetPrivateProfileIntA("controls", "rumble", 0, ini.c_str()) == 30
+          && GetPrivateProfileIntA("display", "width", 0, ini.c_str()) == 320, "saving keeps the controls' part of raw2.ini");
     DeleteFileA(ini.c_str());
 
     raw2_render_shutdown();

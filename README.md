@@ -13,9 +13,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan.
 ## Requirements (Windows)
 
 - Windows 10/11
-- Visual Studio 2022 with the C/C++ desktop workload
+- Visual Studio 2022 or 2026 with the C/C++ desktop workload
 - Python 3.10+ (`pip install capstone`)
-- CMake 3.20+
+- CMake 3.20+ (4.2+ for Visual Studio 2026)
 - [xdvdfs](https://github.com/antangelo/xdvdfs) on PATH (or pre-extracted `game_files/`)
 - *WWE RAW 2* (Xbox) game files or XISO image
 

@@ -83,7 +83,7 @@ if (-not $SkipPipeline) {
 
 # 3. Build
 $Build = Join-Path $Root "build"
-cmake -S $Root -B $Build -G "Visual Studio 17 2022" -A x64
+cmake -S $Root -B $Build -A x64
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
 cmake --build $Build --config $Config --parallel
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }

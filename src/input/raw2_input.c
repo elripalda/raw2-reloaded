@@ -1,4 +1,5 @@
 #include "raw2_input.h"
+#include "dualsense.h"
 
 #include <windows.h>
 #include <xinput.h>
@@ -7,14 +8,16 @@
 #include <string.h>
 
 #define PADS XBOX_MAX_CONTROLLERS
+#define XINPUT_PADS 4           /* 0 to 3 are XInput, the rest DualSense */
+#define CONTROLLERS RAW2_CONTROLLERS
 #define RETRY_MS 1000           /* asking XInput about an absent pad is slow */
 
 static Raw2InputSettings s_set;
 static int      s_configured;
-static int      s_port_of[PADS];      /* port each controller is on, -1 none */
-static int      s_old_port[PADS];     /* port it had last, -1 never */
-static uint64_t s_retry[PADS];        /* when to ask about an absent one again */
-static InputRaw s_raw[PADS];
+static int      s_port_of[CONTROLLERS];      /* port each controller is on, -1 none */
+static int      s_old_port[CONTROLLERS];     /* port it had last, -1 never */
+static uint64_t s_retry[CONTROLLERS];        /* when to ask about an absent one again */
+static InputRaw s_raw[CONTROLLERS];
 static DWORD    s_packet;
 static SRWLOCK  s_lock = SRWLOCK_INIT;
 
@@ -59,8 +62,41 @@ static int xinput_set(int index, uint16_t left, uint16_t right)
 
 static uint64_t tick_ms(void) { return GetTickCount64(); }
 
-static const Raw2PadSource k_xinput = { xinput_get, xinput_set, tick_ms };
-static Raw2PadSource s_src = { xinput_get, xinput_set, tick_ms };
+static int real_get(int i, InputRaw *out)
+{
+    return i < XINPUT_PADS ? xinput_get(i, out) : dualsense_get(i - XINPUT_PADS, out);
+}
+
+static int real_set(int i, uint16_t left, uint16_t right)
+{
+    return i < XINPUT_PADS ? xinput_set(i, left, right) : dualsense_set(i - XINPUT_PADS, left, right);
+}
+
+static const Raw2PadSource k_real = { real_get, real_set, tick_ms };
+static Raw2PadSource s_src = { real_get, real_set, tick_ms };
+
+const char *raw2_input_controller_name(int i, char *buf, int size)
+{
+    if (i < XINPUT_PADS)
+        snprintf(buf, (size_t)size, "controller %d", i + 1);
+    else
+        snprintf(buf, (size_t)size, "DualSense %d", i - XINPUT_PADS + 1);
+    return buf;
+}
+
+/* A stick pushed one way can stand in for a button. */
+static void fill_stick_directions(InputRaw *r)
+{
+    static const int first[2] = { INPUT_SRC_LSTICK_UP, INPUT_SRC_RSTICK_UP };
+    int i;
+    for (i = 0; i < 2; i++) {
+        int x = i ? r->rx : r->lx, y = i ? r->ry : r->ly, *v, d[4];
+        int k;
+        d[0] = y; d[1] = -y; d[2] = -x; d[3] = x;      /* up down left right */
+        for (k = 0, v = d; k < 4; k++, v++)
+            r->src[first[i] + k] = (int16_t)(*v < 0 ? 0 : *v > 32767 ? 32767 : *v);
+    }
+}
 
 /* ---- settings --------------------------------------------------------------- */
 
@@ -69,6 +105,7 @@ void raw2_input_defaults(Raw2InputSettings *s)
     memset(s, 0, sizeof *s);
     s->keyboard = 1;
     s->ports = PADS;
+    s->dualsense = 1;
     s->rumble = 100;
     xbox_InputKeyboardBindings(&s->keys);
     xbox_InputMap_PadMapDefaults(&s->pad);
@@ -115,6 +152,7 @@ void raw2_input_load(Raw2InputSettings *s, const char *ini)
     s->keyboard = read_int(ini, "controls", "keyboard", 0, 1, s->keyboard);
     s->keyboard_own_port = read_int(ini, "controls", "keyboard_own_port", 0, 1, s->keyboard_own_port);
     s->ports = read_int(ini, "controls", "controllers", 1, PADS, s->ports);
+    s->dualsense = read_int(ini, "controls", "dualsense", 0, 1, s->dualsense);
     s->rumble = read_int(ini, "controls", "rumble", 0, 100, s->rumble);
     for (i = 0; i < INPUT_CONTROL_COUNT; i++)
         if (read_text(ini, "keyboard", xbox_InputMap_ControlName(i), b, sizeof b)) {
@@ -163,8 +201,9 @@ int raw2_input_write_missing(const Raw2InputSettings *s, const char *ini)
         fprintf(f, "\r\n[controls]\r\n; the keyboard plays as player 1\r\nkeyboard=%d\r\n"
                    "; 1 = controllers start at player 2 instead of sharing player 1\r\nkeyboard_own_port=%d\r\n"
                    "; controllers the game sees plugged in, 1 to 4\r\ncontrollers=%d\r\n"
+                   "; 0 = leave DualSense controllers to Steam Input or DS4Windows\r\ndualsense=%d\r\n"
                    "; 0 to 100\r\nrumble=%d\r\n",
-                s->keyboard, s->keyboard_own_port, s->ports, s->rumble);
+                s->keyboard, s->keyboard_own_port, s->ports, s->dualsense, s->rumble);
     if (!keys) {
         fprintf(f, "\r\n[keyboard]\r\n; up to four keys each, separated by commas; none = no key\r\n");
         for (i = 0; i < INPUT_CONTROL_COUNT; i++)
@@ -189,7 +228,7 @@ int raw2_input_write_missing(const Raw2InputSettings *s, const char *ini)
 static void forget_pads(void)
 {
     int i;
-    for (i = 0; i < PADS; i++) {
+    for (i = 0; i < CONTROLLERS; i++) {
         s_port_of[i] = s_old_port[i] = -1;
         s_retry[i] = 0;
     }
@@ -214,7 +253,7 @@ static void ready_locked(void)
 static int pad_on(int port)
 {
     int i;
-    for (i = 0; i < PADS; i++)
+    for (i = 0; i < CONTROLLERS; i++)
         if (s_port_of[i] == port)
             return i;
     return -1;
@@ -226,17 +265,19 @@ static int first_port(void) { return s_set.keyboard && s_set.keyboard_own_port; 
 static void poll_locked(int i)
 {
     uint64_t now = s_src.clock_ms();
+    char name[32];
     int p;
 
     if (s_port_of[i] < 0 && now < s_retry[i])
         return;
     if (s_src.get(i, &s_raw[i]) != 0) {
         if (s_port_of[i] >= 0)
-            fprintf(stderr, "[INPUT] controller %d left port %d\n", i + 1, s_port_of[i] + 1);
+            fprintf(stderr, "[INPUT] %s left port %d\n", raw2_input_controller_name(i, name, sizeof name), s_port_of[i] + 1);
         s_port_of[i] = -1;
         s_retry[i] = now + RETRY_MS;
         return;
     }
+    fill_stick_directions(&s_raw[i]);
     if (s_port_of[i] >= 0)
         return;
     p = s_old_port[i];
@@ -248,14 +289,14 @@ static void poll_locked(int i)
         return;
     }
     s_port_of[i] = s_old_port[i] = p;
-    fprintf(stderr, "[INPUT] controller %d is player %d\n", i + 1, p + 1);
+    fprintf(stderr, "[INPUT] %s is player %d\n", raw2_input_controller_name(i, name, sizeof name), p + 1);
 }
 
 static void poll_all_locked(void)
 {
     int i;
     ready_locked();
-    for (i = 0; i < PADS; i++)
+    for (i = 0; i < CONTROLLERS; i++)
         if (s_port_of[i] < 0)
             poll_locked(i);
 }
@@ -279,6 +320,11 @@ DWORD xbox_InputGetState(DWORD port, XBOX_INPUT_STATE *out)
         return ERROR_DEVICE_NOT_CONNECTED;
     memset(out, 0, sizeof *out);
     AcquireSRWLockExclusive(&s_lock);
+    ready_locked();
+    /* Not before the title asks: its memory has to be reserved first, and a new
+     * thread could take some of those addresses. */
+    if (s_set.dualsense && s_src.get == real_get)
+        dualsense_start();
     poll_all_locked();
     pad = pad_on((int)port);
     if (pad >= 0)
@@ -343,13 +389,15 @@ void raw2_input_configure(const Raw2InputSettings *s)
     raw2_input_stop_rumble();
     AcquireSRWLockExclusive(&s_lock);
     configure_locked(s);
+    if (!s->dualsense)
+        dualsense_stop();
     ReleaseSRWLockExclusive(&s_lock);
 }
 
 void raw2_input_set_source(const Raw2PadSource *source)
 {
     AcquireSRWLockExclusive(&s_lock);
-    s_src = source ? *source : k_xinput;
+    s_src = source ? *source : k_real;
     forget_pads();
     ReleaseSRWLockExclusive(&s_lock);
 }
@@ -367,9 +415,18 @@ void raw2_input_stop_rumble(void)
 {
     int i;
     AcquireSRWLockExclusive(&s_lock);
-    for (i = 0; s_configured && i < PADS; i++)
+    for (i = 0; s_configured && i < CONTROLLERS; i++)
         if (s_port_of[i] >= 0)
             s_src.set(i, 0, 0);
+    ReleaseSRWLockExclusive(&s_lock);
+}
+
+void raw2_input_shutdown(void)
+{
+    raw2_input_stop_rumble();
+    AcquireSRWLockExclusive(&s_lock);
+    s_set.dualsense = 0;                  /* a late poll must not start it again */
+    dualsense_stop();
     ReleaseSRWLockExclusive(&s_lock);
 }
 
@@ -409,6 +466,7 @@ void raw2_input_install(const char *game_dir)
 {
     Raw2InputSettings s;
     char ini[MAX_PATH], n[2] = { 0, 0 };
+    int i;
 
     snprintf(ini, sizeof ini, "%s\\..\\raw2.ini", game_dir);
     raw2_input_defaults(&s);
@@ -416,11 +474,13 @@ void raw2_input_install(const char *game_dir)
     if (!raw2_input_write_missing(&s, ini))
         fprintf(stderr, "[INPUT] could not write %s\n", ini);
     raw2_input_configure(&s);
-    atexit(raw2_input_stop_rumble);
+    atexit(raw2_input_shutdown);
 
     /* The title finds its pads through the toolkit's USB controller. They stay
      * plugged in: one whose real controller is missing just reads as idle. */
-    n[0] = (char)('0' + s.ports);
+    /* With the keyboard on a port of its own the controllers start at port 2. */
+    i = s.ports + (s.keyboard && s.keyboard_own_port);
+    n[0] = (char)('0' + (i < PADS ? i : PADS));
     set_default_env("RECOMP_USB", "1");
     set_default_env("RECOMP_USB_PADS", n);
     xbox_InputInit();

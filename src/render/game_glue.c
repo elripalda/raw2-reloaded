@@ -33,7 +33,7 @@ static uint64_t hash_texture(const Nv2aTexture *t)
     return h;
 }
 
-static void on_close(void) { raw2_input_stop_rumble(); ExitProcess(0); }
+static void on_close(void) { raw2_input_shutdown(); ExitProcess(0); }
 
 int raw2_render_install(const char *game_dir)
 {

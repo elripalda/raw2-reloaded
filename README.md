@@ -29,4 +29,4 @@ pwsh scripts/Build-From-Iso.ps1 -IsoPath "D:\path\to\your\WWE RAW 2.iso"
 
 ## License
 
-MIT for this repository's own code. xboxrecomp and its dependencies keep their own licenses. WWE RAW 2 and all of its content belong to their owners; this project is not affiliated with or endorsed by them.
+MIT for this repository's own code. xboxrecomp, SDL (zlib) and their dependencies keep their own licenses. WWE RAW 2 and all of its content belong to their owners; this project is not affiliated with or endorsed by them.

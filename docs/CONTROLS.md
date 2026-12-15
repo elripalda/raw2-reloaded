@@ -1,14 +1,20 @@
 # Controls
 
-Up to four XInput controllers, plus the keyboard as player 1. `src/input/raw2_input.c` replaces xboxrecomp's controller code; the game sees the result as USB gamepads.
+Up to four controllers, XInput or DualSense, plus the keyboard as player 1. `src/input/raw2_input.c` replaces xboxrecomp's controller code; the game sees the result as USB gamepads.
 
 A controller takes the lowest free port when it first appears, keeps it while plugged in, and gets it back after being unplugged unless another controller took it. With the keyboard on, player 1 is the keyboard and the first controller together, unless `keyboard_own_port=1`.
+
+## DualSense
+
+DualSense and DualSense Edge work over USB or Bluetooth, with rumble. Cross, Circle, Square and Triangle are A, B, X and Y; L1 is Black, R1 is White, Create is Back and Options is Start. The PS, touchpad and mute buttons do nothing unless `[controller]` uses them (`guide`, `touchpad`, `misc1`).
+
+If a program such as DS4Windows also shows the controller as an Xbox one, it can turn up as two players. Set `dualsense=0` to use only the Xbox one.
 
 ## raw2.ini
 
 Written beside `game_files` on the first run. Changes apply on the next start.
 
-- `[controls]`: `keyboard`, `keyboard_own_port`, `controllers` (1 to 4), `rumble` (0 to 100)
+- `[controls]`: `keyboard`, `keyboard_own_port`, `controllers` (1 to 4), `dualsense`, `rumble` (0 to 100)
 - `[keyboard]`: up to four keys per Xbox control, for example `a=Z, Space`. Mouse buttons are `mouse1` to `mouse5`, `none` means no key
 - `[controller]`: which button does what, sticks and deadzones, the same for every controller
 

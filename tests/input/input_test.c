@@ -6,8 +6,10 @@
  * In the window, the triggers of a controller drive its rumble motors.
  */
 #include "raw2_input.h"
+#include "dualsense.h"
 #include "usb_gamepad.h"
 
+#include <SDL3/SDL.h>
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +20,7 @@ void *recomp_lookup_manual(ULONG a) { (void)a; return NULL; }
 
 /* ---- made-up controllers --------------------------------------------------- */
 
-static struct { int here, asked; InputRaw raw; uint16_t left, right; } s_fake[4];
+static struct { int here, asked; InputRaw raw; uint16_t left, right; } s_fake[RAW2_CONTROLLERS];
 static uint64_t s_now = 1;
 static int fake_get(int i, InputRaw *o) { s_fake[i].asked++; if (!s_fake[i].here) return 1; *o = s_fake[i].raw; return 0; }
 static int fake_set(int i, uint16_t l, uint16_t r) { if (!s_fake[i].here) return 1; s_fake[i].left = l; s_fake[i].right = r; return 0; }
@@ -44,6 +46,85 @@ static void fresh(Raw2InputSettings *s)
     raw2_input_configure(s);
     raw2_input_set_source(&k_fake);
     raw2_input_window_message(WM_KILLFOCUS, 0, 0);
+}
+
+/* ---- a made-up DualSense, seen by the real code --------------------------- */
+
+static volatile LONG s_rumble_left = -1, s_rumble_right = -1;
+static bool SDLCALL virtual_rumble(void *u, Uint16 l, Uint16 r) { (void)u; s_rumble_left = l; s_rumble_right = r; return true; }
+
+static SDL_JoystickID plug_in(Uint16 vendor, Uint16 product)
+{
+    SDL_VirtualJoystickDesc d;
+    SDL_INIT_INTERFACE(&d);
+    d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    d.vendor_id = vendor;
+    d.product_id = product;
+    d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    d.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+    d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+    d.Rumble = virtual_rumble;
+    return SDL_AttachVirtualJoystick(&d);
+}
+
+static int slots_used(void)
+{
+    InputRaw r;
+    int i, used = 0;
+    for (i = 0; i < DUALSENSE_MAX; i++) used |= (dualsense_get(i, &r) == 0) << i;
+    return used;
+}
+
+static void run_dualsense_checks(void)
+{
+    SDL_JoystickID id, other;
+    SDL_Joystick *j;
+    InputRaw r;
+    int before, slot, i;
+
+    dualsense_start();
+    for (i = 0; i < 500 && !SDL_WasInit(SDL_INIT_GAMEPAD); i++) Sleep(10);
+    check(SDL_WasInit(SDL_INIT_GAMEPAD) != 0, "DualSense support starts");
+    Sleep(300);
+    before = slots_used();                 /* a real one may be plugged in */
+    other = plug_in(0x045E, 0x028E);
+    Sleep(200);
+    check(other && slots_used() == before, "an Xbox controller is left to XInput");
+    SDL_DetachVirtualJoystick(other);
+    id = plug_in(0x054C, 0x0CE6);
+    Sleep(200);
+    for (slot = 0; slot < DUALSENSE_MAX && !((slots_used() & ~before) >> slot & 1); slot++) ;
+    check(slot < DUALSENSE_MAX, "a DualSense plugged in is found");
+    if (slot == DUALSENSE_MAX) { dualsense_stop(); return; }
+
+    j = SDL_OpenJoystick(id);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 32767);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFTY, -32768);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTX, 32767);
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_TOUCHPAD, true);
+    Sleep(100);
+    dualsense_get(slot, &r);
+    check(r.src[INPUT_SRC_SOUTH] == 32767 && r.src[INPUT_SRC_TOUCHPAD] == 32767 && r.src[INPUT_SRC_EAST] == 0, "Cross and the touchpad read as pressed, Circle does not");
+    check(r.src[INPUT_SRC_LEFT_TRIGGER] == 0 && r.src[INPUT_SRC_RIGHT_TRIGGER] == 32767, "L2 at rest, R2 all the way in");
+    check(r.ly == 32767 && r.rx == 32767, "sticks: up is up, right is right");
+    dualsense_set(slot, 40000, 20000);
+    Sleep(100);
+    check(s_rumble_left == 40000 && s_rumble_right == 20000, "rumble reaches it");
+    SDL_CloseJoystick(j);
+    SDL_DetachVirtualJoystick(id);
+    Sleep(200);
+    check(slots_used() == before, "unplugging it is noticed");
+    id = plug_in(0x054C, 0x0DF2);
+    Sleep(200);
+    check((slots_used() & ~before) != 0, "a DualSense Edge is found too");
+    for (slot = 0; slot < DUALSENSE_MAX && !((slots_used() & ~before) >> slot & 1); slot++) ;
+    dualsense_set(slot, 30000, 30000);
+    Sleep(100);
+    dualsense_stop();
+    check(s_rumble_left == 0 && s_rumble_right == 0 && slots_used() == 0, "stopping stops the motors");
 }
 
 static void run_checks(const char *dir)
@@ -87,6 +168,17 @@ static void run_checks(const char *dir)
     s_fake[3].here = 1; look();
     s_fake[2].here = 1; look();
     check(raw2_input_controller_on_port(0) == 3 && raw2_input_controller_on_port(2) == 2, "a replacement takes the empty port, the old one moves on");
+
+    fresh(&s);
+    s_fake[5].here = 1;
+    s_fake[5].raw.ly = 32767;
+    s.pad.source[INPUT_A] = INPUT_SRC_LSTICK_UP;
+    raw2_input_configure(&s);
+    look();
+    check(raw2_input_controller_on_port(0) == 5 && pad(0).bAnalogButtons[XBOX_BUTTON_A] == 255, "a DualSense is player 1 too, and a stick direction can be a button");
+    s_fake[0].here = s_fake[1].here = s_fake[2].here = s_fake[3].here = 1;
+    look();
+    check(raw2_input_controller_on_port(0) == 5 && raw2_input_controller_on_port(3) == 2, "five controllers: the first four play");
 
     fresh(&s);
     look();
@@ -171,13 +263,13 @@ static void run_checks(const char *dir)
     check(!memcmp(t.keys.key, s.keys.key, sizeof s.keys.key) && !memcmp(&t.pad, &s.pad, sizeof s.pad), "and reads back the same");
     remove(ini);
     if (!fopen_s(&f, ini, "wb") && f) {
-        fputs("[controls]\r\nrumble=900\r\ncontrollers=2\r\nkeyboard=maybe\r\n[keyboard]\r\na=Space, Mouse1\r\nb=none\r\nx=wobble\r\n"
+        fputs("[controls]\r\ndualsense=0\r\nrumble=900\r\ncontrollers=2\r\nkeyboard=maybe\r\n[keyboard]\r\na=Space, Mouse1\r\nb=none\r\nx=wobble\r\n"
               "[controller]\r\nblack=right_shoulder\r\ny=wobble\r\nleft_deadzone=20\r\n", f);
         fclose(f);
     }
     raw2_input_defaults(&t);
     raw2_input_load(&t, ini);
-    check(t.rumble == 100 && t.ports == 2 && t.keyboard == 1 && t.pad.deadzone_left == 20, "numbers are clamped, nonsense ignored");
+    check(t.rumble == 100 && t.ports == 2 && t.dualsense == 0 && t.keyboard == 1 && t.pad.deadzone_left == 20, "numbers are clamped, nonsense ignored");
     check(t.keys.count[INPUT_B] == 0 && t.keys.key[INPUT_X][0] == 'C' && t.pad.source[INPUT_BLACK] == INPUT_SRC_RIGHT_SHOULDER
           && t.pad.source[INPUT_Y] == INPUT_SRC_NORTH, "none clears a key, a misspelt one keeps the default");
     fresh(&s);
@@ -221,7 +313,7 @@ static void paint(HDC dc, int w, int h)
     static const char *const face[] = { "A", "B", "X", "Y", "Black", "White" };
     static const char *const digital[] = { "Up", "Down", "Left", "Right", "Start", "Back", "L3", "R3" };
     RECT all = { 0, 0, w, h };
-    char b[128];
+    char b[128], name[32];
     int p, i;
 
     FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
@@ -234,7 +326,7 @@ static void paint(HDC dc, int w, int h)
         XBOX_VIBRATION v;
         there = xbox_InputGetState((DWORD)p, &st) == 0;
         c = raw2_input_controller_on_port(p);
-        if (c >= 0) snprintf(b, sizeof b, "Player %d: controller %d%s", p + 1, c + 1, p == 0 ? " and keyboard" : "");
+        if (c >= 0) snprintf(b, sizeof b, "Player %d: %s%s", p + 1, raw2_input_controller_name(c, name, sizeof name), p == 0 ? " and keyboard" : "");
         else snprintf(b, sizeof b, "Player %d: %s", p + 1, there ? "keyboard" : "nothing plugged in");
         SetTextColor(dc, there ? RGB(120, 220, 120) : RGB(130, 130, 130));
         TextOutA(dc, x, y, b, (int)strlen(b));
@@ -298,7 +390,7 @@ static int show(void)
     SetTimer(CreateWindowA(wc.lpszClassName, "WWE RAW 2 Recompiled: controls test", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL), 1, 16, NULL);
     while (GetMessageA(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageA(&m); }
-    raw2_input_stop_rumble();
+    raw2_input_shutdown();
     return 0;
 }
 
@@ -332,6 +424,7 @@ int main(int argc, char **argv)
     if (argc > 2 && !strcmp(argv[1], "--shot")) return shot(argv[2]);
     if (argc > 1 && !strcmp(argv[1], "--check")) {
         run_checks(argc > 2 ? argv[2] : ".");
+        run_dualsense_checks();
         printf("%d of %d checks passed\n", s_run - s_failed, s_run);
         return s_failed != 0;
     }

@@ -48,8 +48,9 @@ function Invoke-Py([string[]]$PyArgs) {
     } finally { Pop-Location }
 }
 
-if (-not (Test-Path (Join-Path $Toolkit "tools"))) {
-    Write-Host "Fetching xboxrecomp submodule..."
+$Sdl = Join-Path $Root "external\SDL\CMakeLists.txt"
+if (-not (Test-Path (Join-Path $Toolkit "tools")) -or -not (Test-Path $Sdl)) {
+    Write-Host "Fetching submodules..."
     git -C $Root submodule update --init --recursive
 }
 

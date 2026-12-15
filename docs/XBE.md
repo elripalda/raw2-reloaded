@@ -20,7 +20,7 @@ Metadata of the one `default.xbe` this project targets, from `tools.xbe_parser`.
 | XPP | 0x00232320 | 0x00007880 | USB peripherals (pads) |
 | .rdata | 0x00239BA0 | 0x000246D8 | |
 | .data | 0x0025E280 | 0x002B1DDC | |
-| DOLBY | 0x00510060 | 0x00007180 | Dolby Digital encoder (DSP image) |
+| DOLBY | 0x00510060 | 0x00007180 | Dolby audio (likely the AC-3 DSP code) |
 | $$XTIMAGE | 0x005171E0 | 0x00002800 | Title image |
 | $$XSIMAGE | 0x005199E0 | 0x00001000 | Save image |
 | .XTLID | 0x0051A9E0 | 0x000002F0 | |
@@ -28,4 +28,4 @@ Metadata of the one `default.xbe` this project targets, from `tools.xbe_parser`.
 Phase 1 notes:
 - The XDK code lives in its own sections, so the pipeline needs `--extra-sections` (or runtime replacement of D3D/DSOUND/XPP) rather than `--text-only` alone.
 - Videos use XMV, not WMV: xboxrecomp's `tools/xmv` and runtime video path are what to check first.
-- No RenderWare section: the engine is Anchor's own, built straight on D3D8.
+- Middleware is unknown yet. Middleware such as RenderWare links into .text, not its own section, so func_id in Phase 1 has to tell us.

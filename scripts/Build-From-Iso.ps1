@@ -1,28 +1,37 @@
 <#
 .SYNOPSIS
-  Build WWE RAW 2 Recompiled from your own disc image.
+  Build WWE RAW 2 Recompiled from a disc image or an already-extracted game_files/ folder.
 
 .DESCRIPTION
-  1. Unpacks the ISO to game_files/ with xdvdfs (skipped if already unpacked).
-  2. Checks the SHA-256 of default.xbe against the supported build.
-  3. Runs the xboxrecomp pipeline: xbe_parser, disasm, func_id, abi_analysis, recomp.
-  4. Configures and builds the game with CMake.
+  1. Unpacks the ISO to game_files/ with xdvdfs. Skipped if game_files/default.xbe
+     already exists, or with -SkipExtract.
+  2. Runs the xboxrecomp pipeline: xbe_parser, disasm, func_id, abi_analysis, recomp.
+  3. Configures and builds the game with CMake.
 
   Nothing produced here may be committed: game_files/ and src/recomp/gen/ are git-ignored.
+
+.PARAMETER IsoPath
+  Disc image to unpack. Only needed when game_files/default.xbe does not exist yet.
+
+.PARAMETER SkipExtract
+  Never unpack. Stops with an error if game_files/default.xbe is missing.
+
+.EXAMPLE
+  pwsh scripts/Build-From-Iso.ps1 -IsoPath "D:\games\WWE RAW 2.iso"
+
+.EXAMPLE
+  pwsh scripts/Build-From-Iso.ps1 -SkipExtract
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$IsoPath,
+    [string]$IsoPath,
     [string]$Config = "Release",
     [int]$Split = 250,
-    [switch]$SkipHashCheck,
+    [switch]$SkipExtract,
     [switch]$SkipPipeline
 )
 
 $ErrorActionPreference = "Stop"
-
-# Pinned in Phase 0 once the first retail dump is verified. Empty means "not pinned yet".
-$ExpectedXbeSha256 = ""
 
 $Root      = Resolve-Path (Join-Path $PSScriptRoot "..")
 $Toolkit   = Join-Path $Root "external\xboxrecomp"
@@ -45,7 +54,12 @@ if (-not (Test-Path (Join-Path $Toolkit "tools"))) {
 }
 
 # 1. Unpack
-if (-not (Test-Path $Xbe)) {
+if (Test-Path $Xbe) {
+    Write-Host "Using existing $Xbe, skipping extraction"
+} elseif ($SkipExtract) {
+    throw "-SkipExtract was passed but $Xbe does not exist"
+} else {
+    if (-not $IsoPath) { throw "$Xbe not found. Pass -IsoPath, or extract the game to $GameFiles first" }
     if (-not (Test-Path $IsoPath)) { throw "ISO not found: $IsoPath" }
     if (-not (Get-Command xdvdfs -ErrorAction SilentlyContinue)) {
         throw "xdvdfs not found on PATH. Install it from https://github.com/antangelo/xdvdfs"
@@ -55,14 +69,7 @@ if (-not (Test-Path $Xbe)) {
     if ($LASTEXITCODE -ne 0) { throw "xdvdfs failed" }
 }
 
-# 2. Hash check
-$Hash = (Get-FileHash -Algorithm SHA256 $Xbe).Hash.ToLowerInvariant()
-Write-Host "default.xbe SHA-256: $Hash"
-if ($ExpectedXbeSha256 -and -not $SkipHashCheck -and $Hash -ne $ExpectedXbeSha256) {
-    throw "Unsupported default.xbe (expected $ExpectedXbeSha256). Use a USA retail dump, or pass -SkipHashCheck at your own risk."
-}
-
-# 3. Recompiler pipeline
+# 2. Recompiler pipeline
 if (-not $SkipPipeline) {
     $Analysis = Join-Path $GameFiles "wweraw2_analysis.json"
     Invoke-Py @("-m", "tools.xbe_parser", $Xbe, "--json", $Analysis)
@@ -73,7 +80,7 @@ if (-not $SkipPipeline) {
     Invoke-Py @("-m", "tools.recomp", $Xbe, "--all", "--split", "$Split", "--gen-dir", $GenDir)
 }
 
-# 4. Build
+# 3. Build
 $Build = Join-Path $Root "build"
 cmake -S $Root -B $Build -G "Visual Studio 17 2022" -A x64
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }

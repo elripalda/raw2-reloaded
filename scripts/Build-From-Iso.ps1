@@ -69,7 +69,7 @@ if ($ExpectedXbeSha256 -and -not $SkipHashCheck -and $Hash -ne $ExpectedXbeSha25
 if (-not $SkipPipeline) {
     $Analysis = Join-Path $GameFiles "wweraw2_analysis.json"
     Invoke-Py @("-m", "tools.xbe_parser", $Xbe, "--json", $Analysis)
-    Invoke-Py @("-m", "tools.disasm", $Xbe, "--text-only", "-v")
+    Invoke-Py @("-m", "tools.disasm", $Xbe, "--text-only", "--extra-sections", "D3D,D3DX,XGRPH,DSOUND,WMADEC,XMV,XPP", "-v")
     Invoke-Py @("-m", "tools.func_id", $Xbe, "-v")
     Invoke-Py @("-m", "tools.abi_analysis", $Xbe, "-v")
     New-Item -ItemType Directory -Force $GenDir | Out-Null

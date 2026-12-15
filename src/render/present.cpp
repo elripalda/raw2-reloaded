@@ -86,6 +86,8 @@ static LONGLONG now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.Q
 static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     if (P.imgui && P.menu && ImGui_ImplWin32_WndProcHandler(h, m, w, l)) return 1;
+    bool ours = (m == WM_SYSKEYDOWN && w == VK_RETURN) || (m == WM_KEYDOWN && w == VK_F1);
+    if (g_r.cfg.on_message && !ours && (!P.menu || m == WM_KILLFOCUS)) g_r.cfg.on_message(m, w, l);
     switch (m) {
     case WM_SYSKEYDOWN:
         if (w == VK_RETURN && !(l & (1 << 30))) { P.toggle = true; return 0; }
@@ -94,7 +96,10 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (w == VK_RETURN) return 0;          /* no beep for Alt+Enter */
         break;
     case WM_KEYDOWN:
-        if (w == VK_F1 && !(l & (1 << 30))) P.menu = !P.menu;
+        if (w == VK_F1 && !(l & (1 << 30))) {
+            P.menu = !P.menu;
+            if (P.menu && g_r.cfg.on_message) g_r.cfg.on_message(WM_KILLFOCUS, 0, 0);
+        }
         break;
     case WM_SIZE:
         if (w != SIZE_MINIMIZED) {

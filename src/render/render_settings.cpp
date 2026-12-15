@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 static const char *const kModes[]   = {"windowed", "borderless"};
 static const char *const kFilters[] = {"smooth", "sharp", "nearest"};
@@ -70,8 +71,30 @@ void RenderSettings::load(const char *path)
     clamp();
 }
 
+/* The sections other parts of the program keep in the same file. */
+static std::string other_sections(const char *path)
+{
+    static const char *const ours[] = {"[display]", "[overlay]", "[sharpening]", "[textures]"};
+    std::string out;
+    char line[1024];
+    bool keep = false;
+    FILE *f = nullptr;
+    if (fopen_s(&f, path, "rb") || !f) return out;
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '[') {
+            keep = true;
+            for (auto *s : ours) keep = keep && _strnicmp(line, s, strlen(s)) != 0;
+            if (keep && out.size() && out.back() == '\n') out += "\r\n";
+        }
+        if (keep && line[0] != '\r' && line[0] != '\n') out += line;
+    }
+    fclose(f);
+    return out;
+}
+
 bool RenderSettings::save(const char *path) const
 {
+    std::string others = other_sections(path);
     FILE *f = nullptr;
     if (fopen_s(&f, path, "wb") || !f) return false;
     fprintf(f,
@@ -89,6 +112,7 @@ bool RenderSettings::save(const char *path) const
         kModes[(int)mode], width, height, vsync, frame_limit, internal_scale,
         kAspects[(int)aspect], kFilters[(int)filter], show_fps,
         sharpen_wrestlers, sharpen_arena, sharpen_hud, texture_dump, texture_replace);
+    if (!others.empty()) fprintf(f, "\r\n%s", others.c_str());
     bool ok = !ferror(f);
     return fclose(f) == 0 && ok;
 }

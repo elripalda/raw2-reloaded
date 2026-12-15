@@ -3,6 +3,8 @@
  * game_files\SS.bin, to the title's own disc check. Without that file nothing
  * changes: the toolkit answers with zeros and the title refuses to start.
  *
+ * RAW2_DRIVE_LOG=1 also prints every device request the title makes.
+ *
  * Call after xbox_MemoryLayoutInit and before xbox_kernel_bridge_init.
  * Returns 1 when a record was loaded. */
 #include <stdint.h>

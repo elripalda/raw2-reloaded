@@ -39,6 +39,7 @@
 #include <xbox/xboxrecomp.h>
 #include "render/game_glue.h"
 #include "disc_record.h"
+#include "input/raw2_input.h"
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -342,6 +343,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     printf("XBE loaded: %zu bytes\n", xbe_size);
 
     raw2_render_install(g_game_dir);
+    raw2_input_install(g_game_dir);
 
     /* Step 2: Initialize Xbox memory layout */
     printf("Initializing Xbox memory layout...\n");

@@ -53,6 +53,7 @@ game_files/
 *.xbe.json
 *_analysis.json
 dump/
+raw2.ini
 mods/textures/**/*.png
 mods/textures/**/*.dds
 !mods/textures/README.md

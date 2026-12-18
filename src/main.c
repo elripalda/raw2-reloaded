@@ -14,20 +14,17 @@
  * 8. Call the game's original entry point (recompiled)
  *
  * Customize this file for your game:
- *   - Set YOUR_GAME_ENTRY_POINT to the XBE entry point address
- *   - Set YOUR_GAME_XBE_PATH to where the XBE file lives
- *   - Set YOUR_GAME_DIR to the game data directory
  *   - Add any CRT global pre-initialization your game needs
  *   - Customize the VEH handler for game-specific crash diagnosis
  *
  * XBE Details (fill in from xbe_parser output):
  *   Title:       WWE RAW 2
- *   Title ID:    0x00000000
+ *   Title ID:    0x5451000D
  *   Base addr:   0x00010000
- *   Entry point: 0x00000000
- *   Code size:   ~??? KB (.text)
- *   Sections:    ?? (list them)
- *   Kernel imports: ??
+ *   Entry point: 0x0014BF5D
+ *   Code size:   1597 KB (.text), plus the XDK code sections
+ *   Sections:    14 (see docs/XBE.md)
+ *   Kernel imports: 121
  */
 
 #include <windows.h>
@@ -78,13 +75,32 @@ extern ptrdiff_t g_xbox_mem_offset;
 
 /* ── XBE Constants ─────────────────────────────────────────── */
 
-/*
- * TODO: Set these from your xbe_parser output.
- * Run: py -3 -m tools.xbe_parser game/default.xbe
- */
-#define YOUR_GAME_ENTRY_POINT   0x00000000  /* XBE entry point VA */
-#define YOUR_GAME_XBE_PATH      "game\\Your Game Title\\default.xbe"
-#define YOUR_GAME_DIR            "game\\Your Game Title"
+#define RAW2_ENTRY_POINT   0x0014BF5D  /* XBE entry point VA */
+
+/* The unpacked disc. Looked for beside the .exe and in each folder above it,
+ * so a build in build\\Release finds the repo's game_files without a copy. */
+static char g_game_dir[MAX_PATH];
+static char g_xbe_path[MAX_PATH];
+
+static BOOL find_game_dir(void)
+{
+    char dir[MAX_PATH];
+    char *slash;
+    DWORD n = GetModuleFileNameA(NULL, dir, sizeof(dir));
+
+    if (n == 0 || n >= sizeof(dir))
+        return FALSE;
+    while ((slash = strrchr(dir, '\\')) != NULL) {
+        *slash = '\0';
+        if (snprintf(g_game_dir, sizeof(g_game_dir), "%s\\game_files", dir)
+                < (int)sizeof(g_game_dir) &&
+            snprintf(g_xbe_path, sizeof(g_xbe_path), "%s\\default.xbe", g_game_dir)
+                < (int)sizeof(g_xbe_path) &&
+            GetFileAttributesA(g_xbe_path) != INVALID_FILE_ATTRIBUTES)
+            return TRUE;
+    }
+    return FALSE;
+}
 
 /* ── Forward declarations ──────────────────────────────────── */
 
@@ -315,9 +331,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     AddVectoredExceptionHandler(1, veh_handler);
 
     /* Step 1: Load XBE */
-    if (!load_xbe(YOUR_GAME_XBE_PATH, &xbe_data, &xbe_size)) {
+    if (!find_game_dir() || !load_xbe(g_xbe_path, &xbe_data, &xbe_size)) {
         MessageBoxA(NULL, "Failed to load default.xbe.\n"
-                    "Place the game files in the 'game' subdirectory.",
+                    "Unpack your disc into a 'game_files' folder beside the game.",
                     "Recomp", MB_ICONERROR);
         return 1;
     }
@@ -356,7 +372,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
-        xbox_path_init(YOUR_GAME_DIR, NULL);
+        xbox_path_init(g_game_dir, NULL);
     }
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */
@@ -381,7 +397,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      */
 
     printf("\n=== Initialization complete ===\n");
-    printf("Entry point: 0x%08X\n", YOUR_GAME_ENTRY_POINT);
+    printf("Entry point: 0x%08X\n", RAW2_ENTRY_POINT);
     printf("ESP: 0x%08X\n", g_esp);
 
     /* Build the flat dispatch table before the guest runs.

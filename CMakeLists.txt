@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.20)
 #   4. Add any game-specific compile definitions or link libraries
 # ============================================================================
 
-project(wwe_raw2_recomp C)
+project(wwe_raw2_recomp C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -52,6 +52,7 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
 set(GAME_SOURCES
     src/main.c
     src/recomp_manual.c
+    src/render/game_glue.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -70,6 +71,15 @@ add_executable(${PROJECT_NAME} WIN32
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
 target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
+
+# Direct3D 11 renderer and its test program
+add_subdirectory(src/render)
+target_link_libraries(${PROJECT_NAME} PRIVATE raw2_render)
+target_include_directories(${PROJECT_NAME} PRIVATE ${XBOXRECOMP_DIR}/src)
+add_executable(raw2_render_test tests/render/render_test.cpp)
+target_link_libraries(raw2_render_test PRIVATE raw2_render)
+enable_testing()
+add_test(NAME renderer COMMAND raw2_render_test --check ${CMAKE_BINARY_DIR})
 
 # Include paths for generated recomp headers
 target_include_directories(${PROJECT_NAME} PRIVATE

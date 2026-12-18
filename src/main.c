@@ -37,6 +37,7 @@
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
+#include "render/game_glue.h"
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -338,6 +339,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
+
+    raw2_render_install(g_game_dir);
 
     /* Step 2: Initialize Xbox memory layout */
     printf("Initializing Xbox memory layout...\n");
